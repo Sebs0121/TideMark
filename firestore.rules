@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function linked(o) {
+      return request.auth != null && exists(/databases/$(db)/documents/links/$(o))
+        && get(/databases/$(db)/documents/links/$(o)).data.partner == request.auth.uid;
+    }
+    function owner(o) { return request.auth != null && request.auth.uid == o; }
+    match /shares/{o} {
+      allow read: if owner(o) || linked(o);
+      allow write: if owner(o);
+      match /messages/{m} {
+        allow read: if owner(o) || linked(o);
+        allow create: if (owner(o) || linked(o)) && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() <= 500;
+        allow delete: if owner(o);
+      }
+    }
+    match /invites/{code} {
+      allow get: if request.auth != null;
+      allow create: if owner(request.resource.data.owner);
+      allow delete: if owner(resource.data.owner);
+    }
+    match /links/{o} {
+      allow get: if owner(o) || (resource != null && request.auth != null && resource.data.partner == request.auth.uid);
+      allow create: if request.auth != null && request.auth.uid != o
+        && request.resource.data.partner == request.auth.uid
+        && get(/databases/$(db)/documents/invites/$(request.resource.data.code)).data.owner == o;
+      allow delete: if owner(o) || (request.auth != null && resource.data.partner == request.auth.uid);
+    }
+  }
+}

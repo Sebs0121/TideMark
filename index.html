@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#12343b">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#4b3485">
 <title>Tidemark cycle tracker</title>
 <meta name="claude:search" content="A free period and cycle tracker. Log flow, symptoms and moods, see predicted periods and fertile days on a calendar, view patterns, and follow pregnancy weeks. Also known as an ovulation or menstrual calendar.">
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#eef5f5;--card:#fff;--ink:#12343b;--mute:#557278;--line:#cfdfe0;--per:#d6456b;--fer:#1d8a7a;--soft:#f9dbe3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d2227;--card:#15313718;--ink:#e6f3f3;--mute:#9bb8bc;--line:#2b4a50;--per:#f0718f;--fer:#4cc4b0;--soft:#4a2535;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0d2227;--card:#15313718;--ink:#e6f3f3;--mute:#9bb8bc;--line:#2b4a50;--per:#f0718f;--fer:#4cc4b0;--soft:#4a2535;color-scheme:dark}
+:root{--bg:#f4f0fb;--card:#ffffff;--ink:#2e2147;--mute:#6c5f87;--line:#ddd3f0;--per:#c2477f;--fer:#6a4fc4;--soft:#f4d9e8;--on:#fff;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#171126;--card:#231a39;--ink:#f0eafc;--mute:#b5a8d4;--line:#3d3160;--per:#f07fb0;--fer:#a58cf5;--soft:#4b2745;--on:#171126;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#171126;--card:#231a39;--ink:#f0eafc;--mute:#b5a8d4;--line:#3d3160;--per:#f07fb0;--fer:#a58cf5;--soft:#4b2745;--on:#171126;color-scheme:dark}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
 main{max-width:520px;margin:auto;padding:16px 16px 90px}h1{font-size:1.2rem}h2{font-size:1.05rem;margin:22px 0 8px}
 button,input,textarea{font:inherit;color:inherit}button{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:7px 14px;cursor:pointer}
@@ -18,14 +18,17 @@ nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;g
 #ring{width:250px;height:250px;margin:8px auto;border-radius:50%;display:grid;place-items:center}
 #ring div{width:206px;height:206px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center;padding:12px}#ring b{font-size:3rem;font-weight:800;line-height:1}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:8px 0;border-radius:10px}
-.cal .p{background:var(--per);color:#fff}.cal .pp{background:var(--soft)}.cal .f{border:2px solid var(--fer)}.cal .o{background:var(--fer);color:#fff}.cal .s{outline:3px solid var(--ink)}
+.cal .p{background:var(--per);color:#fff}.cal .pp{background:var(--soft)}.cal .f{border:2px solid var(--fer)}.cal .o{background:var(--fer);color:var(--on)}.cal .s{outline:3px solid var(--ink)}
+main h1{font-size:1.5rem}main h2{margin-top:28px}button{min-height:42px;box-shadow:0 1px 3px #4b348518}button.on{background:var(--fer);border-color:var(--fer);color:var(--on)}
+input,textarea{background:var(--card);border-radius:14px;min-height:42px}nav{background:var(--card);border-radius:22px 22px 0 0;gap:2px}nav button{border:0;box-shadow:none;padding:6px}
+.cal button{padding:6px 0;box-shadow:none}.card{background:var(--card);border-radius:18px;padding:12px 16px;margin:10px 0}button:focus-visible,input:focus-visible{outline:3px solid var(--fer)}
 </style></head><body><main id="app"></main><nav id="nav"></nav>
 <script>
 const KEY='tidemark';
 const blank=()=>({days:{},cycle:28,len:5,preg:false});
 let S=blank(),saveOk=true;
 try{S=Object.assign(blank(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){saveOk=false}
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){saveOk=false}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));window.onsave?.()}catch(e){saveOk=false}};
 const num=s=>Math.round(Date.parse(s)/864e5),iso=n=>new Date(n*864e5).toISOString().slice(0,10);
 const d0=new Date(),today=Math.round(Date.UTC(d0.getFullYear(),d0.getMonth(),d0.getDate())/864e5);
 const nice=n=>new Date(n*864e5).toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'});
@@ -108,13 +111,13 @@ const views={
   <h2>Share with a partner</h2><button data-act="partner">Write today’s update</button><p id="pt" class="mute"></p>
   <h2>Reminder</h2><button data-act="ics">Add next period to my calendar</button> <button data-act="ovu">Add next ovulation</button><p><label>Daily pill time <input type="time" id="pilltime"></label> <button data-act="pill">Add daily reminder</button></p>
   <h2>Back up or move your data</h2><textarea id="bk" rows="4" placeholder="Paste a backup here to restore it"></textarea><div class="row"><button data-act="show">Show my backup</button><button data-act="load">Restore backup</button></div><p class="mute" id="msg"></p>
-  <h2>Appearance</h2><div class="row">${['system','light','dark'].map(t=>`<button data-theme-pick="${t}" class="${(S.theme||'system')===t?'on':''}">${t==='system'?'Match phone':t==='light'?'Light':'Dark'}</button>`).join('')}</div><h2>PIN lock (optional)</h2><div class="row"><input type="password" inputmode="numeric" id="newpin" aria-label="New PIN" placeholder="4 or more digits"><button data-act="setpin">Set PIN</button><button data-act="nopin">Remove PIN</button></div><p class="mute" id="pinmsg">Hides the app’s screen. It doesn’t encrypt your data, and a forgotten PIN can’t be recovered.</p><h2>Erase</h2><button data-act="wipe">${armed?'Tap again to erase everything':'Erase all data'}</button>`}
+  <h2>Appearance</h2><div class="row">${['system','light','dark'].map(t=>`<button data-theme-pick="${t}" class="${(S.theme||'system')===t?'on':''}">${t==='system'?'Match phone':t==='light'?'Light':'Dark'}</button>`).join('')}</div><h2>PIN lock (optional)</h2><div class="row"><input type="password" inputmode="numeric" id="newpin" aria-label="New PIN" placeholder="4 or more digits"><button type="button" data-eye="newpin" aria-label="Show or hide PIN">Show</button><button data-act="setpin">Set PIN</button><button data-act="nopin">Remove PIN</button></div><p class="mute" id="pinmsg">Hides the app’s screen. It doesn’t encrypt your data, and a forgotten PIN can’t be recovered.</p><h2>Erase</h2><button data-act="wipe">${armed?'Tap again to erase everything':'Erase all data'}</button>`}
 };
 let locked=!!S.pin;
 const hash=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p)))].join('.');
 function render(){
  if(S.theme==='light'||S.theme==='dark')document.documentElement.dataset.theme=S.theme;else delete document.documentElement.dataset.theme;
- if(locked){nav.innerHTML='';app.innerHTML='<h1>Tidemark is locked</h1><div class="row"><input type="password" inputmode="numeric" id="pin" aria-label="PIN"><button data-act="unlock">Unlock</button></div><p class="mute" id="msg"></p>';return}
+ if(locked){nav.innerHTML='';app.innerHTML='<h1>Tidemark is locked</h1><div class="row"><input type="password" inputmode="numeric" id="pin" aria-label="PIN"><button type="button" data-eye="pin" aria-label="Show or hide PIN">Show</button><button data-act="unlock">Unlock</button></div><p class="mute" id="msg"></p>';return}
  app.innerHTML=(saveOk?'':'<p>This browser is blocking storage, so entries will be lost when you close the page.</p>')+views[tab](model());
  nav.innerHTML=Object.keys(views).map(v=>`<button data-tab="${v}" class="${v===tab?'on':''}">${v}</button>`).join('');
  const t=document.getElementById('note');if(t)t.value=S.days[iso(sel)]?.note||'';
@@ -123,6 +126,8 @@ function ics(n,time){const f=x=>iso(x).replace(/-/g,'');const t=['BEGIN:VCALENDA
 const entry=()=>S.days[iso(sel)]||(S.days[iso(sel)]={});
 document.addEventListener('click',ev=>{
  const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.eye){const i=document.getElementById(d.eye),show=i.type==='password';i.type=show?'text':'password';b.textContent=show?'Hide':'Show';return}
+ if(d.p)return;
  if(d.act==='unlock'){hash(pin.value).then(h=>{if(h===S.pin){locked=false;render()}else msg.textContent='That PIN didn’t match.'});return}
  if(d.act==='setpin'){if(/^\d{4,}$/.test(newpin.value))hash(newpin.value).then(h=>{S.pin=h;save();pinmsg.textContent='PIN set.'});else pinmsg.textContent='Use 4 or more digits.';return}
  if(d.act==='nopin'){delete S.pin;save();pinmsg.textContent='PIN removed.';return}
@@ -146,5 +151,6 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.num){entry()[t.dataset.num]=+t.value;save()}else if(t.id==='note'){entry().note=t.value;save()}else if(t.id==='cycle'||t.id==='len'){const v=+t.value;if(v>=+t.min&&v<=+t.max){S[t.id]=v;save()}}});
 render();
+window.redraw=render;
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
-</script></body></html>
+</script><script type="module" src="partner.js"></script></body></html>
