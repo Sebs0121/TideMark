@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#12343b">
+<title>Tidemark cycle tracker</title>
+<meta name="claude:search" content="A free period and cycle tracker. Log flow, symptoms and moods, see predicted periods and fertile days on a calendar, view patterns, and follow pregnancy weeks. Also known as an ovulation or menstrual calendar.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef5f5;--card:#fff;--ink:#12343b;--mute:#557278;--line:#cfdfe0;--per:#d6456b;--fer:#1d8a7a;--soft:#f9dbe3;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d2227;--card:#15313718;--ink:#e6f3f3;--mute:#9bb8bc;--line:#2b4a50;--per:#f0718f;--fer:#4cc4b0;--soft:#4a2535;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d2227;--card:#15313718;--ink:#e6f3f3;--mute:#9bb8bc;--line:#2b4a50;--per:#f0718f;--fer:#4cc4b0;--soft:#4a2535;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 90px}h1{font-size:1.2rem}h2{font-size:1.05rem;margin:22px 0 8px}
+button,input,textarea{font:inherit;color:inherit}button{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:7px 14px;cursor:pointer}
+button.on{background:var(--ink);color:var(--bg)}input,textarea{background:transparent;border:1px solid var(--line);border-radius:8px;padding:8px;max-width:100%}textarea{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.mute{color:var(--mute);font-size:.9rem}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:4px;background:var(--bg);border-top:1px solid var(--line);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}nav button{padding:7px 8px;font-size:.8rem}
+#ring{width:250px;height:250px;margin:8px auto;border-radius:50%;display:grid;place-items:center}
+#ring div{width:206px;height:206px;border-radius:50%;background:var(--bg);display:grid;place-content:center;text-align:center;padding:12px}#ring b{font-size:3rem;font-weight:800;line-height:1}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal button{padding:8px 0;border-radius:10px}
+.cal .p{background:var(--per);color:#fff}.cal .pp{background:var(--soft)}.cal .f{border:2px solid var(--fer)}.cal .o{background:var(--fer);color:#fff}.cal .s{outline:3px solid var(--ink)}
+</style></head><body><main id="app"></main><nav id="nav"></nav>
+<script>
+const KEY='tidemark';
+const blank=()=>({days:{},cycle:28,len:5,preg:false});
+let S=blank(),saveOk=true;
+try{S=Object.assign(blank(),JSON.parse(localStorage.getItem(KEY))||{})}catch(e){saveOk=false}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){saveOk=false}};
+const num=s=>Math.round(Date.parse(s)/864e5),iso=n=>new Date(n*864e5).toISOString().slice(0,10);
+const d0=new Date(),today=Math.round(Date.UTC(d0.getFullYear(),d0.getMonth(),d0.getDate())/864e5);
+const nice=n=>new Date(n*864e5).toLocaleDateString(undefined,{month:'short',day:'numeric',timeZone:'UTC'});
+const SYM=['Cramps','Headache','Bloating','Tender breasts','Acne','Fatigue','Nausea','Backache','Cravings','Happy','Calm','Irritable','Anxious','Low','Good sleep','Poor sleep','Exercise'];
+const DIS=['No discharge','Sticky','Creamy','Egg white','Watery'];SYM.push(...DIS);
+const SEX=['Protected sex','Unprotected sex','High sex drive','Low sex drive','Took my pill','Positive ovulation test','Positive pregnancy test'];SYM.push(...SEX);
+const NUMS=[['temp','Basal temperature'],['weight','Weight'],['water','Glasses of water'],['sleep','Hours slept']];
+const chips=(l,s)=>`<div class="row">${l.map(x=>`<button data-sym="${x}" class="${s.includes(x)?'on':''}">${x}</button>`).join('')}</div>`;
+const FLOW=['Spotting','Light','Medium','Heavy'];
+let tab='Today',sel=today,month=new Date(Date.UTC(d0.getFullYear(),d0.getMonth(),1)),armed=false;
+
+function model(){
+ const bleed=Object.keys(S.days).filter(k=>S.days[k].flow>0).map(num).sort((a,b)=>a-b),P=[];
+ bleed.forEach(n=>{const l=P[P.length-1];if(l&&n-l.end<=2)l.end=n;else P.push({start:n,end:n})});
+ const avg=(a,d)=>a.length?Math.round(a.reduce((x,y)=>x+y)/a.length):d;
+ const gaps=P.slice(1).map((p,i)=>p.start-P[i].start).filter(g=>g>=15&&g<=60).slice(-6);
+ const cyc=avg(gaps,+S.cycle||28),len=avg(P.slice(-7,-1).map(p=>p.end-p.start+1),+S.len||5);
+ const last=P.length?P[P.length-1].start:null;
+ return{P,gaps,cyc,len,last,next:last===null?null:last+cyc};
+}
+function kind(n,m){
+ if(S.days[iso(n)]?.flow>0)return'p';
+ if(S.preg||m.last===null||n<m.last)return'';
+ const k=Math.floor((n-m.last)/m.cyc),start=m.last+k*m.cyc,ov=start+m.cyc-14;
+ if(k>0&&k<13&&n>today&&n-start<m.len)return'pp';
+ if(k<13&&n===ov)return'o';
+ if(k<13&&n>=ov-5&&n<=ov+1)return'f';
+ return'';
+}
+function logger(){
+ const e=S.days[iso(sel)]||{},s=e.sym||[];
+ if(sel>today)return`<p class="mute">You can log this day once it arrives.</p>`;
+ return`<h2>${sel===today?'Log today':'Log '+nice(sel)}</h2><div class="row">${FLOW.map((f,i)=>`<button data-flow="${i===0?-1:i}" class="${e.flow===(i===0?-1:i)?'on':''}">${f}</button>`).join('')}</div>
+ <h2>Symptoms, mood and habits</h2>${chips(SYM.filter(x=>!DIS.includes(x)&&!SEX.includes(x)),s)}<h2>Discharge</h2>${chips(DIS,s)}<p class="mute">Clear, stretchy discharge is common near ovulation. A bad smell, itching or unusual color is worth a doctor visit.</p>
+ <h2>Sex, pill and tests</h2>${chips(SEX,s)}<h2>Body</h2><div class="row">${NUMS.map(([k,l])=>`<label>${l}<br><input type="number" step="any" min="0" data-num="${k}" value="${e[k]>0?+e[k]:''}" style="width:9em"></label>`).join('')}</div><h2>Notes</h2><textarea id="note" rows="3" placeholder="Anything else worth remembering"></textarea>`;
+}
+const SIZES=[[5,'a sesame seed'],[7,'a blueberry'],[10,'a strawberry'],[12,'a lime'],[16,'an avocado'],[20,'a banana'],[24,'an ear of corn'],[28,'an eggplant'],[32,'a squash'],[36,'a head of romaine'],[39,'a small watermelon']];
+const baby=w=>{const x=SIZES.filter(a=>a[0]<=w).pop();return x?`<p><b>Your baby this week</b> is about the size of ${x[1]}.</p>`:''};
+function extras(m){
+ const rows=m.P.slice(1).map((p,i)=>[m.P[i].start,p.start-m.P[i].start]).slice(-6);
+ const long=m.P.some(p=>p.end-p.start>=7);
+ return`<h2>Cycle lengths</h2>${rows.map(([a,g])=>`<div>${nice(a)}: ${g} days ${g<21||g>35?'⚠ outside 21 to 35':''}<div style="height:8px;border-radius:4px;background:var(--fer);width:${Math.min(g/60,1)*100}%"></div></div>`).join('')||'<p class="mute">Appears after two logged periods.</p>'}${long?'<p>A period lasting more than 7 days is worth raising with a doctor.</p>':''}`}
+const CHECK={PCOS:['Irregular or missed periods','Acne','Extra face or body hair','Thinning scalp hair','Unexplained weight gain','Trouble getting pregnant'],
+ Endometriosis:['Severe period cramps','Pelvic pain between periods','Pain during or after sex','Heavy periods','Pain when using the toilet','Trouble getting pregnant'],
+ Perimenopause:['Changing cycle length','Hot flashes','Night sweats','Poor sleep','Vaginal dryness','Mood changes']};
+const picked=new Set();
+const readings=k=>Object.keys(S.days).sort().filter(d=>S.days[d][k]>0).slice(-10).map(d=>`${nice(num(d))}: ${+S.days[d][k]}`).join('<br>');
+const TRI=[['First trimester','Start a prenatal vitamin with folic acid, book your first prenatal visit and avoid alcohol and smoking.'],['Second trimester','An anatomy scan is usually offered around 18 to 22 weeks. You may start to feel movement.'],['Third trimester','Visits get more frequent. Get to know your baby’s movements and call right away if they slow down.']];
+const views={
+ Check(){return`<h1>Symptom check</h1><p class="mute">This can’t diagnose anything. Tick what you experience, then take the list to a doctor.</p>${Object.entries(CHECK).map(([n,l])=>`<h2>${n}</h2><div class="row">${l.map(x=>`<button data-chk="${n}|${x}" class="${picked.has(n+'|'+x)?'on':''}">${x}</button>`).join('')}</div><p class="mute">${l.filter(x=>picked.has(n+'|'+x)).length} of ${l.length} ticked</p>`).join('')}<p>Any sign that worries you is worth a visit, even just one. Get urgent care for soaking a pad or tampon every hour for over 2 hours, fainting, or severe pain, especially if you could be pregnant.</p>`},
+ Today(m){
+  if(S.preg&&m.last!==null){const d=today-m.last;return`<h1>Pregnancy</h1><div id="ring" style="background:conic-gradient(var(--fer) ${Math.min(d/280,1)*360}deg,var(--line) 0)"><div><b>${Math.floor(d/7)}</b>weeks and ${d%7} days<span class="mute">Estimated due ${nice(m.last+280)}</span></div></div>${baby(Math.floor(d/7))}<h2>${TRI[d<98?0:d<196?1:2][0]}</h2><p>${TRI[d<98?0:d<196?1:2][1]}</p><p class="mute">Bleeding, severe pain or a bad headache with vision changes need medical care right away.</p>`+logger()}
+  if(m.last===null)return`<h1>Welcome to Tidemark</h1><p>When did your last period start?</p><div class="row"><input type="date" id="first" max="${iso(today)}"><button data-act="start">Start tracking</button></div><p class="mute">Your entries stay in this browser. No account, ads or payments.</p>`;
+  const day=today-m.last+1,left=m.next-today,ov=m.cyc-14,a=v=>Math.max(0,Math.min(v/m.cyc,1))*360;
+  const phase=day<=m.len?'Period':day<ov-4?'Follicular phase':day<=ov+2?'Fertile window':'Luteal phase';
+  const k=kind(today,m),chance=k==='o'?'High':k==='f'?'Medium to high':'Lower, but not zero';
+  const week=[0,1,2,3,4,5,6].map(i=>today+i).map(n=>`<button data-day="${n}" class="${kind(n,m)} ${n===sel?'s':''}">${new Date(n*864e5).getUTCDate()}</button>`).join('');
+  return`<div class="cal">${week}</div><h1>Cycle day ${day}</h1><div id="ring" style="background:conic-gradient(var(--per) 0 ${a(m.len)}deg,var(--line) 0 ${a(ov-6)}deg,var(--fer) 0 ${a(ov+1)}deg,var(--line) 0)"><div><b>${Math.abs(left)}</b>${left>=0?'days until your next period':'days late'}<span class="mute">${phase}</span></div></div>
+  <p class="mute">Next period around ${nice(m.next)}. Estimated chance of pregnancy today: <b>${chance}</b>. Estimates only, so don’t rely on them to prevent pregnancy.</p>`+logger()},
+ Calendar(m){
+  const y=month.getUTCFullYear(),mo=month.getUTCMonth(),first=Date.UTC(y,mo,1)/864e5,count=new Date(Date.UTC(y,mo+1,0)).getUTCDate();
+  let c='SMTWTFS'.split('').map(x=>`<span class="mute">${x}</span>`).join('')+'<span></span>'.repeat(month.getUTCDay());
+  for(let i=0;i<count;i++){const n=first+i;c+=`<button data-day="${n}" class="${kind(n,m)} ${n===sel?'s':''}">${i+1}</button>`}
+  return`<div class="row"><button data-mo="-1" aria-label="Previous month">‹</button><h1>${month.toLocaleDateString(undefined,{month:'long',year:'numeric',timeZone:'UTC'})}</h1><button data-mo="1" aria-label="Next month">›</button></div><div class="cal">${c}</div><p class="mute">Solid pink: logged period. Pale pink: predicted. Teal outline: fertile. Solid teal: estimated ovulation.</p>`+logger()},
+ Patterns(m){
+  const count={};Object.values(S.days).forEach(e=>(e.sym||[]).forEach(x=>{if(SYM.includes(x))count[x]=(count[x]||0)+1}));
+  const top=Object.entries(count).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  return`<h1>Your patterns</h1><p>Average cycle: <b>${m.cyc} days</b><br>Average period: <b>${m.len} days</b></p>
+  ${m.gaps.some(g=>g<21||g>35)?'<p>Some cycles fall outside 21 to 35 days. That is worth mentioning to a doctor.</p>':''}
+  ${extras(m)}${NUMS.map(([k,l])=>readings(k)?`<h2>${l}</h2><p>${readings(k)}</p>`:'').join('')}<h2>Past periods</h2>${m.P.slice().reverse().map(p=>`<div>${nice(p.start)} to ${nice(p.end)}</div>`).join('')||'<p class="mute">Log a period to see it here.</p>'}
+  <h2>Most logged</h2>${top.map(([k,v])=>`<div>${k}: ${v} ${v>1?'days':'day'}</div>`).join('')||'<p class="mute">Log symptoms to see what repeats.</p>'}`},
+ Learn(){return'<h1>Cycle basics</h1>'+[
+  ['The four phases','Menstruation is the bleed. The follicular phase matures an egg. Ovulation releases it. The luteal phase follows until the next period.'],
+  ['Fertile window','Pregnancy is most likely in the five days before ovulation and the day of it. Timing shifts from cycle to cycle.'],
+  ['Easing cramps','Heat, gentle movement and rest often help. Ask a pharmacist which pain relief is right for you.'],
+  ['When to see a doctor','Get care for very heavy bleeding, severe pain, bleeding between periods, or three missed periods. A missed period can also mean pregnancy, so take a test.']
+ ].map(([h,t])=>`<h2>${h}</h2><p>${t}</p>`).join('')},
+ Settings(){return`<h1>Settings</h1><p><label>Usual cycle length <input type="number" id="cycle" min="15" max="60" value="${+S.cycle}"></label></p><p><label>Usual period length <input type="number" id="len" min="1" max="10" value="${+S.len}"></label></p>
+  <button data-act="preg" class="${S.preg?'on':''}">Pregnancy mode ${S.preg?'on':'off'}</button>
+  <h2>Share with a partner</h2><button data-act="partner">Write today’s update</button><p id="pt" class="mute"></p>
+  <h2>Reminder</h2><button data-act="ics">Add next period to my calendar</button> <button data-act="ovu">Add next ovulation</button><p><label>Daily pill time <input type="time" id="pilltime"></label> <button data-act="pill">Add daily reminder</button></p>
+  <h2>Back up or move your data</h2><textarea id="bk" rows="4" placeholder="Paste a backup here to restore it"></textarea><div class="row"><button data-act="show">Show my backup</button><button data-act="load">Restore backup</button></div><p class="mute" id="msg"></p>
+  <h2>Appearance</h2><div class="row">${['system','light','dark'].map(t=>`<button data-theme-pick="${t}" class="${(S.theme||'system')===t?'on':''}">${t==='system'?'Match phone':t==='light'?'Light':'Dark'}</button>`).join('')}</div><h2>PIN lock (optional)</h2><div class="row"><input type="password" inputmode="numeric" id="newpin" aria-label="New PIN" placeholder="4 or more digits"><button data-act="setpin">Set PIN</button><button data-act="nopin">Remove PIN</button></div><p class="mute" id="pinmsg">Hides the app’s screen. It doesn’t encrypt your data, and a forgotten PIN can’t be recovered.</p><h2>Erase</h2><button data-act="wipe">${armed?'Tap again to erase everything':'Erase all data'}</button>`}
+};
+let locked=!!S.pin;
+const hash=async p=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(p)))].join('.');
+function render(){
+ if(S.theme==='light'||S.theme==='dark')document.documentElement.dataset.theme=S.theme;else delete document.documentElement.dataset.theme;
+ if(locked){nav.innerHTML='';app.innerHTML='<h1>Tidemark is locked</h1><div class="row"><input type="password" inputmode="numeric" id="pin" aria-label="PIN"><button data-act="unlock">Unlock</button></div><p class="mute" id="msg"></p>';return}
+ app.innerHTML=(saveOk?'':'<p>This browser is blocking storage, so entries will be lost when you close the page.</p>')+views[tab](model());
+ nav.innerHTML=Object.keys(views).map(v=>`<button data-tab="${v}" class="${v===tab?'on':''}">${v}</button>`).join('');
+ const t=document.getElementById('note');if(t)t.value=S.days[iso(sel)]?.note||'';
+}
+function ics(n,time){const f=x=>iso(x).replace(/-/g,'');const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tidemark//EN','BEGIN:VEVENT','UID:'+n+time+'@tidemark','DTSTAMP:'+f(today)+'T000000Z',time?'DTSTART:'+f(n)+'T'+time:'DTSTART;VALUE=DATE:'+f(n),...(time?['RRULE:FREQ=DAILY']:[]),'SUMMARY:Reminder','BEGIN:VALARM','TRIGGER:'+(time?'PT0M':'-P1D'),'ACTION:DISPLAY','DESCRIPTION:Reminder','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/calendar'}));a.download='reminder.ics';a.click()}
+const entry=()=>S.days[iso(sel)]||(S.days[iso(sel)]={});
+document.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.act==='unlock'){hash(pin.value).then(h=>{if(h===S.pin){locked=false;render()}else msg.textContent='That PIN didn’t match.'});return}
+ if(d.act==='setpin'){if(/^\d{4,}$/.test(newpin.value))hash(newpin.value).then(h=>{S.pin=h;save();pinmsg.textContent='PIN set.'});else pinmsg.textContent='Use 4 or more digits.';return}
+ if(d.act==='nopin'){delete S.pin;save();pinmsg.textContent='PIN removed.';return}
+ if(d.themePick){S.theme=d.themePick}
+ else if(d.tab){tab=d.tab;armed=false;if(tab==='Today')sel=today}
+ else if(d.flow){const e=entry();e.flow=e.flow===+d.flow?0:+d.flow}
+ else if(d.chk){picked.has(d.chk)?picked.delete(d.chk):picked.add(d.chk)}
+ else if(d.sym){const e=entry(),s=e.sym||[];e.sym=s.includes(d.sym)?s.filter(x=>x!==d.sym):[...s,d.sym]}
+ else if(d.day)sel=+d.day;
+ else if(d.mo)month.setUTCMonth(month.getUTCMonth()+ +d.mo);
+ else if(d.act==='start'){const v=num(first.value);if(!(v<=today))return;for(let i=0;i<(+S.len||5)&&v+i<=today;i++)S.days[iso(v+i)]={flow:2}}
+ else if(d.act==='partner'){const m=model(),k=kind(today,m);pt.textContent=m.last===null?'Log a period first.':S.preg?`I’m ${Math.floor((today-m.last)/7)} weeks pregnant.`:`I’m on cycle day ${today-m.last+1}. Next period around ${nice(m.next)}.${k==='f'||k==='o'?' I’m likely in my fertile window.':''} (Copy and send this.)`;return}
+ else if(d.act==='ics'){const m=model();if(m.next===null||S.preg)return;ics(m.next,'');return}
+ else if(d.act==='ovu'){const m=model();if(m.next===null||S.preg)return;ics(m.next-14<today?m.next+m.cyc-14:m.next-14,'');return}
+ else if(d.act==='pill'){if(pilltime.value)ics(today,pilltime.value.replace(':','')+'00');return}
+ else if(d.act==='preg')S.preg=!S.preg;
+ else if(d.act==='show'){bk.value=JSON.stringify(S);bk.select();msg.textContent='Copy this text and keep it somewhere private.';return}
+ else if(d.act==='load'){try{const x=JSON.parse(bk.value);if(!x.days)throw 0;S=Object.assign(blank(),x)}catch(e){msg.textContent='That isn’t a Tidemark backup. Paste the whole text.';return}}
+ else if(d.act==='wipe'){if(armed)S=blank();armed=!armed}
+ save();render();
+});
+document.addEventListener('input',ev=>{const t=ev.target;if(t.dataset.num){entry()[t.dataset.num]=+t.value;save()}else if(t.id==='note'){entry().note=t.value;save()}else if(t.id==='cycle'||t.id==='len'){const v=+t.value;if(v>=+t.min&&v<=+t.max){S[t.id]=v;save()}}});
+render();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
